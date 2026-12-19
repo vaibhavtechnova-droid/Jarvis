@@ -72,6 +72,8 @@ function setState(s, msg) {
   orb.className = s;
   statusEl.textContent = msg || "";
 }
+function idle() { setState("", "Mic dabao aur bolo"); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Jawab ko saaf karna (sirf bolne layak text) ----------
 function findJson(s) {
@@ -110,6 +112,9 @@ function parseModel(data) {
 function speak(text) {
   return new Promise((resolve) => {
     if (!("speechSynthesis" in window)) return resolve();
+    let done = false;
+    let to = null;
+    const finish = () => { if (done) return; done = true; clearTimeout(to); resolve(); };
     try {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
@@ -119,11 +124,13 @@ function speak(text) {
       const v = voices.find(v => v.lang === u.lang) || voices.find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null;
       if (v) u.voice = v;
       u.rate = 1;
-      u.onend = resolve;
-      u.onerror = resolve;
+      u.onend = finish;
+      u.onerror = finish;
+      // iPhone pe kabhi kabhi onend aata hi nahi, isliye timer se zabardasti aage badho
+      to = setTimeout(finish, Math.min(25000, 3000 + text.length * 120));
       setState("speaking", "Bol raha hoon...");
       speechSynthesis.speak(u);
-    } catch { resolve(); }
+    } catch { finish(); }
   });
 }
 
@@ -160,19 +167,24 @@ async function ask(text) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ messages: history, now: new Date().toString() }),
     });
-    const data = await res.json();
+    const raw = await res.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { throw new Error("Server ne khaali/galat jawab bheja (" + res.status + "). Dobara bolo."); }
     if (data.error) throw new Error(typeof data.error === "string" ? data.error : JSON.stringify(data.error));
     const { reply, action } = parseModel(data);
     history.push({ role: "assistant", content: reply });
     add("j", reply);
     doAction(action);
     await speak(reply);
+    await sleep(300);
   } catch (e) {
+    history.pop();
     add("j", "Error: " + e.message);
-    await speak("Kuch gadbad ho gayi.");
+  } finally {
+    busy = false;
+    idle();
   }
-  busy = false;
-  setState("", "Mic dabao aur bolo");
 }
 
 // ---------- Mic (sunna) ----------
@@ -196,10 +208,18 @@ function micError(code) {
     msg = "Mic error: " + code;
   }
   add("j", msg);
-  setState("", "Mic dabao aur bolo");
+  idle();
 }
 
 let rec = null;
+let sessionId = 0;
+let submitNow = null;
+
+function resetMic() {
+  listening = false;
+  submitNow = null;
+  try { rec && rec.abort(); } catch {}
+}
 
 function startListening() {
   if (!SR) {
@@ -207,9 +227,18 @@ function startListening() {
     return;
   }
   if (busy) return;
-  if (listening) { try { rec.stop(); } catch {} return; }
+
+  // Mic pehle se chal raha hai: dobara dabane par jo bola wo bhej do
+  if (listening) {
+    if (submitNow && submitNow()) return;
+    resetMic();
+    idle();
+    return;
+  }
+
   try { speechSynthesis.cancel(); } catch {}
 
+  const sid = ++sessionId;
   rec = new SR();
   rec.lang = lang;
   rec.interimResults = true;
@@ -230,18 +259,26 @@ function startListening() {
     const t = (finalText || lastText).trim();
     if (!t) return false;
     submitted = true;
+    listening = false;
+    submitNow = null;
     clearTimers();
     try { rec.stop(); } catch {}
     ask(t);
     return true;
   };
+  submitNow = submit;
 
   rec.onstart = () => {
+    if (sid !== sessionId) return;
     listening = true;
     setState("listening", "Sun raha hoon... bolo");
-    maxTimer = setTimeout(() => { if (!submit()) { try { rec.stop(); } catch {} } }, 12000);
+    maxTimer = setTimeout(() => {
+      if (sid !== sessionId) return;
+      if (!submit()) { resetMic(); add("j", "Kuch sunai nahi diya, dobara mic dabao."); idle(); }
+    }, 12000);
   };
   rec.onresult = (e) => {
+    if (sid !== sessionId) return;
     let fin = "", interim = "";
     for (let i = 0; i < e.results.length; i++) {
       const r = e.results[i];
@@ -253,18 +290,20 @@ function startListening() {
     clearTimeout(silenceTimer);
     if (fin) submit(); else silenceTimer = setTimeout(submit, 2000);
   };
-  rec.onerror = (e) => { errCode = e.error || "unknown"; };
+  rec.onerror = (e) => { if (sid === sessionId) errCode = e.error || "unknown"; };
   rec.onend = () => {
-    listening = false;
+    if (sid !== sessionId) return;
     clearTimers();
     if (submitted) return;
+    listening = false;
+    submitNow = null;
     if (submit()) return;
     if (errCode) micError(errCode);
-    else { add("j", "Kuch sunai nahi diya, dobara mic dabao."); setState("", "Mic dabao aur bolo"); }
+    else { add("j", "Kuch sunai nahi diya, dobara mic dabao."); idle(); }
   };
 
   try { rec.start(); }
-  catch (e) { listening = false; micError(e.name || "start-failed"); }
+  catch (e) { resetMic(); micError(e.name || "start-failed"); }
 }
 
 orb.addEventListener("click", startListening);
