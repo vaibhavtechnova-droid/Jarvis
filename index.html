@@ -12,24 +12,26 @@
     color:#d8f6ff; font-family: system-ui, sans-serif; display:flex; flex-direction:column; align-items:center;
   }
   h1 { letter-spacing:.5em; font-weight:300; margin:28px 0 4px; color:var(--c); text-shadow:0 0 12px var(--c); }
-  #status { font-size:14px; opacity:.7; min-height:20px; }
+  #status { font-size:14px; opacity:.7; min-height:20px; text-align:center; padding:0 12px; }
   #orb {
-    width:160px; height:160px; border-radius:50%; margin:28px 0; cursor:pointer; border:2px solid var(--c);
+    width:160px; height:160px; border-radius:50%; margin:24px 0 12px; cursor:pointer; border:2px solid var(--c);
     background: radial-gradient(circle, rgba(0,229,255,.35), rgba(0,229,255,.05) 70%);
     box-shadow:0 0 30px rgba(0,229,255,.4), inset 0 0 30px rgba(0,229,255,.3);
     display:flex; align-items:center; justify-content:center; font-size:46px; user-select:none; transition:.2s;
+    -webkit-tap-highlight-color: transparent;
   }
   #orb.listening { animation:pulse 1.1s infinite; box-shadow:0 0 60px var(--c), inset 0 0 40px var(--c); }
   #orb.thinking { animation:spin 1.2s linear infinite; border-style:dashed; }
   #orb.speaking { box-shadow:0 0 70px #7cff9b, inset 0 0 40px #7cff9b; border-color:#7cff9b; }
   @keyframes pulse { 50% { transform:scale(1.08); } }
   @keyframes spin { to { transform:rotate(360deg); } }
+  #lang { margin-bottom:10px; padding:6px 14px; border-radius:20px; border:1px solid #1e4a63; background:#0a1624; color:#9fe9ff; font-size:13px; }
   #log { width:min(680px,92vw); flex:1; overflow-y:auto; padding:8px 4px 16px; display:flex; flex-direction:column; gap:10px; }
   .m { padding:10px 14px; border-radius:14px; max-width:85%; line-height:1.4; font-size:15px; }
   .u { align-self:flex-end; background:#12314a; }
   .j { align-self:flex-start; background:#0d2a2f; border:1px solid rgba(0,229,255,.25); }
   .row { width:min(680px,92vw); display:flex; gap:8px; padding:8px 0 22px; }
-  input { flex:1; padding:12px 14px; border-radius:12px; border:1px solid #1e4a63; background:#0a1624; color:#fff; font-size:15px; }
+  input { flex:1; padding:12px 14px; border-radius:12px; border:1px solid #1e4a63; background:#0a1624; color:#fff; font-size:16px; }
   button.send { padding:0 18px; border-radius:12px; border:0; background:var(--c); color:#012; font-weight:600; cursor:pointer; }
   #hint { font-size:12px; opacity:.5; margin-bottom:6px; text-align:center; padding:0 12px; }
 </style>
@@ -37,7 +39,8 @@
 <body>
   <h1>JARVIS</h1>
   <div id="status">Mic dabao aur bolo</div>
-  <div id="orb" title="Bolne ke liye click karo">🎙️</div>
+  <div id="orb">🎙️</div>
+  <button id="lang" type="button">🇮🇳 Hindi (badalne ke liye tap)</button>
   <div id="hint">Try: "YouTube pe arijit singh ke gaane chalao", "5 minute ka timer lagao", "Delhi ka weather batao"</div>
   <div id="log"></div>
   <form class="row" id="form">
@@ -51,9 +54,12 @@ const statusEl = document.getElementById("status");
 const log = document.getElementById("log");
 const form = document.getElementById("form");
 const txt = document.getElementById("txt");
+const langBtn = document.getElementById("lang");
 
 let history = [];
 let busy = false;
+let listening = false;
+let lang = "hi-IN";
 
 function add(cls, text) {
   const d = document.createElement("div");
@@ -67,32 +73,69 @@ function setState(s, msg) {
   statusEl.textContent = msg || "";
 }
 
+// ---------- Jawab ko saaf karna (sirf bolne layak text) ----------
+function findJson(s) {
+  try { return JSON.parse(s); } catch {}
+  const m = s.match(/\{[\s\S]*\}/);
+  if (m) { try { return JSON.parse(m[0]); } catch {} }
+  return null;
+}
+
+function parseModel(data) {
+  let reply = data && typeof data.reply === "string" ? data.reply : "";
+  let action = data && data.action ? data.action : { type: "none" };
+
+  const inner = findJson(reply);
+  if (inner && typeof inner.reply === "string") {
+    reply = inner.reply;
+    if ((!action || action.type === "none") && inner.action) action = inner.action;
+  } else if (/"reply"\s*:/.test(reply)) {
+    const m = reply.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    if (m) {
+      try { reply = JSON.parse('"' + m[1] + '"'); } catch { reply = m[1]; }
+    }
+  }
+
+  reply = reply
+    .replace(/```[a-z]*/gi, " ")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/[{}\[\]"*#_`~|<>\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return { reply: reply || "Ho gaya.", action };
+}
+
+// ---------- Awaaz (bolna) ----------
 function speak(text) {
   return new Promise((resolve) => {
     if (!("speechSynthesis" in window)) return resolve();
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    const hasDevanagari = /[\u0900-\u097F]/.test(text);
-    u.lang = hasDevanagari ? "hi-IN" : "en-IN";
-    const voices = speechSynthesis.getVoices();
-    const v = voices.find(v => v.lang === u.lang) || voices.find(v => v.lang.startsWith("hi")) || null;
-    if (v) u.voice = v;
-    u.rate = 1;
-    u.onend = resolve;
-    u.onerror = resolve;
-    setState("speaking", "Bol raha hoon...");
-    speechSynthesis.speak(u);
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const hasDevanagari = /[\u0900-\u097F]/.test(text);
+      u.lang = hasDevanagari ? "hi-IN" : "en-IN";
+      const voices = speechSynthesis.getVoices();
+      const v = voices.find(v => v.lang === u.lang) || voices.find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null;
+      if (v) u.voice = v;
+      u.rate = 1;
+      u.onend = resolve;
+      u.onerror = resolve;
+      setState("speaking", "Bol raha hoon...");
+      speechSynthesis.speak(u);
+    } catch { resolve(); }
   });
 }
 
+// ---------- Kaam (actions) ----------
 function doAction(a) {
   if (!a || a.type === "none") return;
   const enc = encodeURIComponent;
   switch (a.type) {
-    case "open_url": window.open(a.url, "_blank"); break;
-    case "search": window.open("https://www.google.com/search?q=" + enc(a.query), "_blank"); break;
-    case "youtube": window.open("https://www.youtube.com/results?search_query=" + enc(a.query), "_blank"); break;
-    case "maps": window.open("https://www.google.com/maps/search/" + enc(a.query), "_blank"); break;
+    case "open_url": if (a.url) window.open(a.url, "_blank"); break;
+    case "search": window.open("https://www.google.com/search?q=" + enc(a.query || ""), "_blank"); break;
+    case "youtube": window.open("https://www.youtube.com/results?search_query=" + enc(a.query || ""), "_blank"); break;
+    case "maps": window.open("https://www.google.com/maps/search/" + enc(a.query || ""), "_blank"); break;
     case "whatsapp": window.open(`https://wa.me/${a.phone}?text=${enc(a.text || "")}`, "_blank"); break;
     case "call": location.href = "tel:" + a.phone; break;
     case "timer":
@@ -104,6 +147,7 @@ function doAction(a) {
   }
 }
 
+// ---------- Dimaag ----------
 async function ask(text) {
   if (busy || !text.trim()) return;
   busy = true;
@@ -118,10 +162,10 @@ async function ask(text) {
     });
     const data = await res.json();
     if (data.error) throw new Error(typeof data.error === "string" ? data.error : JSON.stringify(data.error));
-    const reply = data.reply || "Samajh nahi aaya.";
+    const { reply, action } = parseModel(data);
     history.push({ role: "assistant", content: reply });
     add("j", reply);
-    doAction(data.action);
+    doAction(action);
     await speak(reply);
   } catch (e) {
     add("j", "Error: " + e.message);
@@ -131,27 +175,74 @@ async function ask(text) {
   setState("", "Mic dabao aur bolo");
 }
 
+// ---------- Mic (sunna) ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-if (SR) {
-  rec = new SR();
-  rec.lang = "hi-IN";
-  rec.interimResults = false;
-  rec.onstart = () => setState("listening", "Sun raha hoon...");
-  rec.onresult = (e) => ask(e.results[0][0].transcript);
-  rec.onerror = (e) => setState("", "Mic error: " + e.error);
-  rec.onend = () => { if (!busy) setState("", "Mic dabao aur bolo"); };
-} else {
-  statusEl.textContent = "Is browser me voice support nahi hai. Chrome use karo ya type karo.";
+
+function micError(code) {
+  let msg;
+  if (code === "not-allowed" || code === "service-not-allowed") {
+    msg = "Mic allow nahi hai. iPhone: Settings > General > Keyboard > Enable Dictation ON karo, aur Safari me is site ko Microphone allow karo (aA > Website Settings > Microphone).";
+  } else if (code === "language-not-supported") {
+    lang = "en-IN";
+    langBtn.textContent = "🇬🇧 English (badalne ke liye tap)";
+    msg = "Hindi mic is phone pe nahi chala, English pe badal diya. Dobara mic dabao.";
+  } else if (code === "no-speech") {
+    msg = "Kuch sunai nahi diya, dobara mic dabao.";
+  } else if (code === "network") {
+    msg = "Internet check karo, mic ko net chahiye.";
+  } else if (code === "aborted") {
+    return;
+  } else {
+    msg = "Mic error: " + code;
+  }
+  add("j", msg);
+  setState("", "Mic dabao aur bolo");
 }
 
-orb.addEventListener("click", () => {
-  if (!rec || busy) return;
-  speechSynthesis.cancel();
-  try { rec.start(); } catch {}
+function startListening() {
+  if (!SR) {
+    add("j", "Is browser me mic support nahi hai. Safari me kholo, ya neeche type karo (keyboard ke mic 🎤 se bhi bol sakte ho).");
+    return;
+  }
+  if (busy || listening) return;
+  try { speechSynthesis.cancel(); } catch {}
+
+  const rec = new SR();
+  rec.lang = lang;
+  rec.interimResults = false;
+  rec.continuous = false;
+  rec.maxAlternatives = 1;
+
+  let gotResult = false;
+  let errCode = "";
+
+  rec.onstart = () => { listening = true; setState("listening", "Sun raha hoon..."); };
+  rec.onresult = (e) => {
+    gotResult = true;
+    ask(e.results[0][0].transcript);
+  };
+  rec.onerror = (e) => { errCode = e.error || "unknown"; };
+  rec.onend = () => {
+    listening = false;
+    if (gotResult) return;
+    if (errCode) micError(errCode);
+    else { add("j", "Kuch sunai nahi diya, dobara mic dabao."); setState("", "Mic dabao aur bolo"); }
+  };
+
+  try { rec.start(); }
+  catch (e) { listening = false; micError(e.name || "start-failed"); }
+}
+
+orb.addEventListener("click", startListening);
+
+langBtn.addEventListener("click", () => {
+  if (lang === "hi-IN") {
+    lang = "en-IN";
+    langBtn.textContent = "🇬🇧 English (badalne ke liye tap)";
+  } else {
+    lang = "hi-IN";
+    langBtn.textContent = "🇮🇳 Hindi (badalne ke liye tap)";
+  }
 });
-form.addEventListener("submit", (e) => { e.preventDefault(); const t = txt.value; txt.value = ""; ask(t); });
-speechSynthesis.onvoiceschanged = () => {};
-</script>
-</body>
-</html>
+
+form.addEventListener("submit
