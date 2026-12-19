@@ -199,32 +199,66 @@ function micError(code) {
   setState("", "Mic dabao aur bolo");
 }
 
+let rec = null;
+
 function startListening() {
   if (!SR) {
     add("j", "Is browser me mic support nahi hai. Safari me kholo, ya neeche type karo (keyboard ke mic 🎤 se bhi bol sakte ho).");
     return;
   }
-  if (busy || listening) return;
+  if (busy) return;
+  if (listening) { try { rec.stop(); } catch {} return; }
   try { speechSynthesis.cancel(); } catch {}
 
-  const rec = new SR();
+  rec = new SR();
   rec.lang = lang;
-  rec.interimResults = false;
+  rec.interimResults = true;
   rec.continuous = false;
   rec.maxAlternatives = 1;
 
-  let gotResult = false;
+  let finalText = "";
+  let lastText = "";
+  let submitted = false;
   let errCode = "";
+  let silenceTimer = null;
+  let maxTimer = null;
 
-  rec.onstart = () => { listening = true; setState("listening", "Sun raha hoon..."); };
+  const clearTimers = () => { clearTimeout(silenceTimer); clearTimeout(maxTimer); };
+
+  const submit = () => {
+    if (submitted) return true;
+    const t = (finalText || lastText).trim();
+    if (!t) return false;
+    submitted = true;
+    clearTimers();
+    try { rec.stop(); } catch {}
+    ask(t);
+    return true;
+  };
+
+  rec.onstart = () => {
+    listening = true;
+    setState("listening", "Sun raha hoon... bolo");
+    maxTimer = setTimeout(() => { if (!submit()) { try { rec.stop(); } catch {} } }, 12000);
+  };
   rec.onresult = (e) => {
-    gotResult = true;
-    ask(e.results[0][0].transcript);
+    let fin = "", interim = "";
+    for (let i = 0; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) fin += r[0].transcript; else interim += r[0].transcript;
+    }
+    finalText = fin;
+    lastText = fin + interim;
+    statusEl.textContent = "🎙️ " + lastText;
+    clearTimeout(silenceTimer);
+    if (fin) submit(); else silenceTimer = setTimeout(submit, 2000);
   };
   rec.onerror = (e) => { errCode = e.error || "unknown"; };
   rec.onend = () => {
     listening = false;
-    if (gotResult) return;
+    clearTimers();
+    if (submitted) return;
+    if (submit()) return;
     if (errCode) micError(errCode);
     else { add("j", "Kuch sunai nahi diya, dobara mic dabao."); setState("", "Mic dabao aur bolo"); }
   };
@@ -245,4 +279,14 @@ langBtn.addEventListener("click", () => {
   }
 });
 
-form.addEventListener("submit
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = txt.value;
+  txt.value = "";
+  ask(t);
+});
+
+try { speechSynthesis.onvoiceschanged = () => {}; } catch {}
+</script>
+</body>
+</html>
