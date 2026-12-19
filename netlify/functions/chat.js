@@ -14,6 +14,19 @@ Allowed action types:
 
 Use the provided current date/time to answer time or date questions. If you are not sure about live info (news, weather), use a "search" action. Never include text outside the JSON.`;
 
+function extractJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {}
+  const m = text.match(/\{[\s\S]*\}/);
+  if (m) {
+    try {
+      return JSON.parse(m[0]);
+    } catch {}
+  }
+  return { reply: text.trim(), action: { type: "none" } };
+}
+
 exports.handler = async (event) => {
   const headers = { "Content-Type": "application/json" };
 
@@ -21,34 +34,36 @@ exports.handler = async (event) => {
     return { statusCode: 405, headers, body: JSON.stringify({ error: "POST only" }) };
   }
 
-  const apiKey = process.env.DEEPSEEK_API_KEY;
+  const apiKey = (process.env.OPENROUTER_API_KEY || process.env.DEEPSEEK_API_KEY || "").trim();
   if (!apiKey) {
     return {
       statusCode: 500,
       headers,
-      body: JSON.stringify({ error: "DEEPSEEK_API_KEY Netlify me set nahi hai" }),
+      body: JSON.stringify({ error: "API key Netlify me set nahi hai" }),
     };
   }
+
+  const model = (process.env.MODEL || "openrouter/free").trim();
 
   try {
     const { messages = [], now = "" } = JSON.parse(event.body || "{}");
 
     const payload = {
-      model: "deepseek-chat",
+      model,
       messages: [
         { role: "system", content: SYSTEM + `\nCurrent date/time: ${now}` },
         ...messages.slice(-12),
       ],
-      response_format: { type: "json_object" },
       temperature: 0.5,
-      max_tokens: 400,
+      max_tokens: 500,
     };
 
-    const res = await fetch("https://api.deepseek.com/chat/completions", {
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
+        "X-Title": "Jarvis",
       },
       body: JSON.stringify(payload),
     });
@@ -59,16 +74,17 @@ exports.handler = async (event) => {
     }
 
     const data = await res.json();
-    const content = data.choices?.[0]?.message?.content || "{}";
+    const content = data.choices?.[0]?.message?.content || "";
 
-    let parsed;
-    try {
-      parsed = JSON.parse(content);
-    } catch {
-      parsed = { reply: content, action: { type: "none" } };
+    if (!content) {
+      return {
+        statusCode: 502,
+        headers,
+        body: JSON.stringify({ error: "Model ne khaali jawab diya, dobara try karo" }),
+      };
     }
 
-    return { statusCode: 200, headers, body: JSON.stringify(parsed) };
+    return { statusCode: 200, headers, body: JSON.stringify(extractJson(content)) };
   } catch (e) {
     return { statusCode: 500, headers, body: JSON.stringify({ error: String(e) }) };
   }
