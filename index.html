@@ -2,78 +2,283 @@
 <html lang="hi">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>JARVIS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0B0F1E" />
+<title>Jarvis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
-  :root { --c:#00e5ff; --bg:#05080f; }
-  * { box-sizing: border-box; }
+  @property --c    { syntax: "<color>"; inherits: true; initial-value: #8B9CFF; }
+  @property --c-hi { syntax: "<color>"; inherits: true; initial-value: #D3DAFF; }
+  @property --c-lo { syntax: "<color>"; inherits: true; initial-value: #4B57C9; }
+  @property --glow { syntax: "<color>"; inherits: true; initial-value: rgba(139,156,255,.35); }
+
+  :root {
+    --bg: #0B0F1E;
+    --surface: #141A30;
+    --surface-2: #1B2240;
+    --line: #252D4A;
+    --text: #E8EBFA;
+    --muted: #8D96B8;
+    --danger: #FF9B8A;
+    --amber: #FFB547;
+    --display: "Bricolage Grotesque", "DM Sans", system-ui, sans-serif;
+    --body: "DM Sans", system-ui, -apple-system, "Noto Sans Devanagari", sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
   body {
-    margin:0; min-height:100vh; background: radial-gradient(circle at 50% 30%, #0b1a2e, var(--bg) 70%);
-    color:#d8f6ff; font-family: system-ui, sans-serif; display:flex; flex-direction:column; align-items:center;
+    margin: 0; background: var(--bg); color: var(--text); font-family: var(--body);
+    -webkit-font-smoothing: antialiased; overflow: hidden;
   }
-  h1 { letter-spacing:.5em; font-weight:300; margin:28px 0 4px; color:var(--c); text-shadow:0 0 12px var(--c); }
-  #status { font-size:14px; opacity:.7; min-height:20px; text-align:center; padding:0 12px; }
-  #orb {
-    width:160px; height:160px; border-radius:50%; margin:24px 0 12px; cursor:pointer; border:2px solid var(--c);
-    background: radial-gradient(circle, rgba(0,229,255,.35), rgba(0,229,255,.05) 70%);
-    box-shadow:0 0 30px rgba(0,229,255,.4), inset 0 0 30px rgba(0,229,255,.3);
-    display:flex; align-items:center; justify-content:center; font-size:46px; user-select:none; transition:.2s;
-    -webkit-tap-highlight-color: transparent;
+
+  .app {
+    height: 100dvh; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) 18px env(safe-area-inset-bottom);
+    --orb: 220px;
   }
-  #orb.listening { animation:pulse 1.1s infinite; box-shadow:0 0 60px var(--c), inset 0 0 40px var(--c); }
-  #orb.thinking { animation:spin 1.2s linear infinite; border-style:dashed; }
-  #orb.speaking { box-shadow:0 0 70px #7cff9b, inset 0 0 40px #7cff9b; border-color:#7cff9b; }
-  @keyframes pulse { 50% { transform:scale(1.08); } }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  #lang { margin-bottom:10px; padding:6px 14px; border-radius:20px; border:1px solid #1e4a63; background:#0a1624; color:#9fe9ff; font-size:13px; }
-  #log { width:min(680px,92vw); flex:1; overflow-y:auto; padding:8px 4px 16px; display:flex; flex-direction:column; gap:10px; }
-  .m { padding:10px 14px; border-radius:14px; max-width:85%; line-height:1.4; font-size:15px; }
-  .u { align-self:flex-end; background:#12314a; }
-  .j { align-self:flex-start; background:#0d2a2f; border:1px solid rgba(0,229,255,.25); }
-  .row { width:min(680px,92vw); display:flex; gap:8px; padding:8px 0 22px; }
-  input { flex:1; padding:12px 14px; border-radius:12px; border:1px solid #1e4a63; background:#0a1624; color:#fff; font-size:16px; }
-  button.send { padding:0 18px; border-radius:12px; border:0; background:var(--c); color:#012; font-weight:600; cursor:pointer; }
-  #hint { font-size:12px; opacity:.5; margin-bottom:6px; text-align:center; padding:0 12px; }
+  .app.has-chat { --orb: 120px; }
+
+  /* ---------- Top bar ---------- */
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 2px 0; min-height: 56px; }
+  .brand { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: -.02em; }
+  .right { display: flex; align-items: center; gap: 8px; }
+  .pill {
+    font: 600 13px var(--body); color: var(--text); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 13px; cursor: pointer; transition: background .2s, border-color .2s;
+  }
+  .pill:active { background: var(--surface-2); }
+  #timers { display: flex; gap: 6px; }
+  .timer-chip {
+    font: 600 13px var(--body); font-variant-numeric: tabular-nums; color: var(--amber);
+    background: rgba(255,181,71,.1); border: 1px solid rgba(255,181,71,.35); border-radius: 999px; padding: 6px 11px;
+  }
+
+  /* ---------- Orb stage ---------- */
+  .stage {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 0 0 auto;
+    padding: 18px 0 8px; transition: padding .5s ease;
+    --c: #8B9CFF; --c-hi: #D3DAFF; --c-lo: #4B57C9; --glow: rgba(139,156,255,.35);
+    transition: --c .7s, --c-hi .7s, --c-lo .7s, --glow .7s, padding .5s ease;
+  }
+  .stage[data-state="listening"] { --c: #FFB547; --c-hi: #FFE2A8; --c-lo: #D77B16; --glow: rgba(255,181,71,.45); }
+  .stage[data-state="thinking"]  { --c: #7AA2FF; --c-hi: #CFE0FF; --c-lo: #3556C8; --glow: rgba(122,162,255,.45); }
+  .stage[data-state="speaking"]  { --c: #5EEAD4; --c-hi: #C8FFF4; --c-lo: #0F9C8A; --glow: rgba(94,234,212,.45); }
+
+  .orb {
+    position: relative; width: var(--orb); height: var(--orb); border: 0; padding: 0; background: none; cursor: pointer;
+    transition: width .5s cubic-bezier(.3,.8,.3,1), height .5s cubic-bezier(.3,.8,.3,1);
+    outline-offset: 8px; border-radius: 50%;
+  }
+  .orb:focus-visible { outline: 2px solid var(--c); }
+  .orb > span { position: absolute; display: block; }
+
+  .blob {
+    inset: 0; background: radial-gradient(circle at 32% 26%, var(--c-hi), var(--c) 48%, var(--c-lo) 100%);
+    border-radius: 42% 58% 60% 40% / 45% 40% 60% 55%;
+    box-shadow: 0 0 70px 6px var(--glow), inset 0 -10px 30px rgba(0,0,0,.25);
+    animation: morph 12s ease-in-out infinite;
+  }
+  .blob.b2 { inset: 9%; opacity: .55; filter: blur(10px); animation: morph 9s ease-in-out infinite reverse; }
+  @keyframes morph {
+    0%,100% { border-radius: 42% 58% 60% 40% / 45% 40% 60% 55%; transform: rotate(0) scale(1); }
+    33%     { border-radius: 58% 42% 45% 55% / 55% 60% 40% 45%; transform: rotate(60deg) scale(1.02); }
+    66%     { border-radius: 48% 52% 38% 62% / 40% 52% 48% 60%; transform: rotate(130deg) scale(.98); }
+  }
+  .stage[data-state="listening"] .blob { animation-duration: 3.2s; }
+  .stage[data-state="listening"] .blob.b2 { animation-duration: 2.4s; }
+  .stage[data-state="thinking"] .blob { animation-duration: 6s; }
+
+  .ripple { inset: 0; border-radius: 50%; border: 1.5px solid var(--c); opacity: 0; }
+  .stage[data-state="listening"] .ripple { animation: ripple 2.4s ease-out infinite; }
+  .stage[data-state="listening"] .ripple.r2 { animation-delay: 1.2s; }
+  @keyframes ripple { 0% { transform: scale(1); opacity: .65; } 100% { transform: scale(1.7); opacity: 0; } }
+
+  .orbit { inset: -16px; border-radius: 50%; opacity: 0; transition: opacity .4s; }
+  .orbit i { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--c-hi); left: 50%; top: 0; margin-left: -4.5px; }
+  .orbit i:nth-child(2) { top: auto; bottom: 0; opacity: .7; }
+  .orbit i:nth-child(3) { top: 50%; left: 0; margin: -4.5px 0 0 0; opacity: .4; }
+  .stage[data-state="thinking"] .orbit { opacity: 1; animation: spin 1.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .bars {
+    left: 50%; top: 50%; width: 46%; height: 34%; transform: translate(-50%, -50%);
+    display: flex; align-items: center; justify-content: space-between; opacity: 0; transition: opacity .3s;
+  }
+  .bars i { width: 10%; height: 100%; border-radius: 99px; background: rgba(255,255,255,.92); transform: scaleY(.22); }
+  .stage[data-state="speaking"] .bars { opacity: 1; }
+  .stage[data-state="speaking"] .bars i { animation: eq .9s ease-in-out infinite; }
+  .bars i:nth-child(2) { animation-delay: .15s !important; }
+  .bars i:nth-child(3) { animation-delay: .3s !important; }
+  .bars i:nth-child(4) { animation-delay: .1s !important; }
+  .bars i:nth-child(5) { animation-delay: .22s !important; }
+  @keyframes eq { 0%,100% { transform: scaleY(.22); } 50% { transform: scaleY(1); } }
+
+  .mic { left: 50%; top: 50%; width: 22%; transform: translate(-50%, -50%); opacity: .9; transition: opacity .3s; color: rgba(11,15,30,.78); }
+  .stage:not([data-state="idle"]) .mic { opacity: 0; }
+
+  #caption { margin: 18px 0 0; font: 500 15px var(--body); color: var(--muted); transition: margin .4s; }
+  .app.has-chat #caption { margin-top: 12px; }
+  #live { margin: 6px 0 0; min-height: 22px; max-width: 90%; text-align: center; font-size: 17px; color: var(--text); }
+
+  /* ---------- Conversation ---------- */
+  #log {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 10px 2px 18px;
+    scroll-behavior: smooth; overscroll-behavior: contain;
+  }
+  .msg { max-width: 92%; line-height: 1.5; animation: pop .28s ease-out both; }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+  .msg.u {
+    align-self: flex-end; background: var(--surface-2); border: 1px solid var(--line);
+    border-radius: 18px 18px 6px 18px; padding: 10px 14px; font-size: 16px;
+  }
+  .msg.j { align-self: flex-start; font-size: 17px; }
+  .msg.err { color: var(--danger); font-size: 15px; }
+  .dots { display: inline-flex; gap: 5px; padding: 8px 0; }
+  .dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: dot 1.1s ease-in-out infinite; }
+  .dots span:nth-child(2) { animation-delay: .15s; } .dots span:nth-child(3) { animation-delay: .3s; }
+  @keyframes dot { 0%,80%,100% { transform: translateY(0); opacity: .4; } 40% { transform: translateY(-5px); opacity: 1; } }
+
+  .open {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 16px; border-radius: 999px;
+    background: var(--amber); color: #1A1204; font: 600 15px var(--body); text-decoration: none; transition: transform .15s;
+  }
+  .open:active { transform: scale(.96); }
+
+  /* ---------- Empty state ---------- */
+  .empty { margin: auto 0; display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; }
+  .empty h2 { margin: 0; font: 700 26px var(--display); letter-spacing: -.02em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    font: 500 14.5px var(--body); color: var(--text); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 14px; padding: 10px 14px; cursor: pointer; text-align: left; transition: border-color .2s, background .2s;
+  }
+  .chip:active { background: var(--surface-2); border-color: var(--c, #8B9CFF); }
+
+  /* ---------- Input dock ---------- */
+  .dock { display: flex; gap: 8px; padding: 6px 0 16px; }
+  .dock input {
+    flex: 1; min-width: 0; font: 400 16px var(--body); color: var(--text); background: var(--surface);
+    border: 1px solid var(--line); border-radius: 999px; padding: 13px 18px; outline: none; transition: border-color .2s;
+  }
+  .dock input::placeholder { color: var(--muted); }
+  .dock input:focus { border-color: #8B9CFF; }
+  .send {
+    width: 48px; height: 48px; flex: 0 0 48px; border: 0; border-radius: 50%; background: var(--amber); color: #1A1204;
+    display: grid; place-items: center; cursor: pointer; transition: transform .15s;
+  }
+  .send:active { transform: scale(.92); }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #8B9CFF; outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
 </style>
 </head>
 <body>
-  <h1>JARVIS</h1>
-  <div id="status">Mic dabao aur bolo</div>
-  <div id="orb">🎙️</div>
-  <button id="lang" type="button">🇮🇳 Hindi (badalne ke liye tap)</button>
-  <div id="hint">Try: "YouTube pe arijit singh ke gaane chalao", "5 minute ka timer lagao", "Delhi ka weather batao"</div>
-  <div id="log"></div>
-  <form class="row" id="form">
-    <input id="txt" placeholder="Ya yahan type karo..." autocomplete="off" />
-    <button class="send">Bhejo</button>
+<div class="app" id="app">
+  <header>
+    <div class="brand">Jarvis</div>
+    <div class="right">
+      <div id="timers"></div>
+      <button class="pill" id="lang" type="button" aria-label="Bolne ki bhasha badlo">हिंदी</button>
+    </div>
+  </header>
+
+  <section class="stage" id="stage" data-state="idle">
+    <button class="orb" id="orb" type="button" aria-label="Bolne ke liye tap karo">
+      <span class="ripple r1"></span><span class="ripple r2"></span>
+      <span class="blob b2"></span><span class="blob b1"></span>
+      <span class="orbit"><i></i><i></i><i></i></span>
+      <span class="bars"><i></i><i></i><i></i><i></i><i></i></span>
+      <svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
+      </svg>
+    </button>
+    <p id="caption">Tap karke bolo</p>
+    <p id="live" aria-live="polite"></p>
+  </section>
+
+  <main id="log" aria-live="polite">
+    <div class="empty" id="empty">
+      <h2>Kya karna hai?</h2>
+      <div class="chips">
+        <button class="chip" type="button">YouTube pe Arijit Singh ke gaane</button>
+        <button class="chip" type="button">5 minute ka timer lagao</button>
+        <button class="chip" type="button">Delhi ka mausam kaisa hai?</button>
+        <button class="chip" type="button">Ek chutkula sunao</button>
+      </div>
+    </div>
+  </main>
+
+  <form class="dock" id="form" autocomplete="off">
+    <input id="txt" placeholder="Yahan type karo" enterkeyhint="send" aria-label="Sawal likho" />
+    <button class="send" type="submit" aria-label="Bhejo">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
   </form>
+</div>
 
 <script>
+const app = document.getElementById("app");
+const stage = document.getElementById("stage");
 const orb = document.getElementById("orb");
-const statusEl = document.getElementById("status");
+const captionEl = document.getElementById("caption");
+const liveEl = document.getElementById("live");
 const log = document.getElementById("log");
+const emptyEl = document.getElementById("empty");
 const form = document.getElementById("form");
 const txt = document.getElementById("txt");
 const langBtn = document.getElementById("lang");
+const timersEl = document.getElementById("timers");
 
 let history = [];
 let busy = false;
 let listening = false;
+let state = "idle";
 let lang = "hi-IN";
 
+const CAPTIONS = {
+  idle: "Tap karke bolo",
+  listening: "Sun raha hoon",
+  thinking: "Soch raha hoon",
+  speaking: "Bol raha hoon. Rokne ke liye tap karo",
+};
+function setState(s) {
+  state = s;
+  stage.dataset.state = s;
+  captionEl.textContent = CAPTIONS[s];
+  if (s !== "listening") liveEl.textContent = "";
+}
+function idle() { setState("idle"); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Chat messages ----------
+function scrollDown() { log.scrollTop = log.scrollHeight; }
+function startChat() {
+  if (emptyEl.isConnected) emptyEl.remove();
+  app.classList.add("has-chat");
+}
 function add(cls, text) {
+  startChat();
   const d = document.createElement("div");
-  d.className = "m " + cls;
+  d.className = "msg " + cls;
   d.textContent = text;
   log.appendChild(d);
-  log.scrollTop = log.scrollHeight;
+  scrollDown();
+  return d;
 }
-function setState(s, msg) {
-  orb.className = s;
-  statusEl.textContent = msg || "";
+function addPending() {
+  startChat();
+  const d = document.createElement("div");
+  d.className = "msg j";
+  d.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>';
+  log.appendChild(d);
+  scrollDown();
+  return d;
 }
-function idle() { setState("", "Mic dabao aur bolo"); }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Jawab ko saaf karna (sirf bolne layak text) ----------
 function findJson(s) {
@@ -82,29 +287,23 @@ function findJson(s) {
   if (m) { try { return JSON.parse(m[0]); } catch {} }
   return null;
 }
-
 function parseModel(data) {
   let reply = data && typeof data.reply === "string" ? data.reply : "";
   let action = data && data.action ? data.action : { type: "none" };
-
   const inner = findJson(reply);
   if (inner && typeof inner.reply === "string") {
     reply = inner.reply;
     if ((!action || action.type === "none") && inner.action) action = inner.action;
   } else if (/"reply"\s*:/.test(reply)) {
     const m = reply.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-    if (m) {
-      try { reply = JSON.parse('"' + m[1] + '"'); } catch { reply = m[1]; }
-    }
+    if (m) { try { reply = JSON.parse('"' + m[1] + '"'); } catch { reply = m[1]; } }
   }
-
   reply = reply
     .replace(/```[a-z]*/gi, " ")
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/[{}\[\]"*#_`~|<>\\]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-
   return { reply: reply || "Ho gaya.", action };
 }
 
@@ -112,8 +311,7 @@ function parseModel(data) {
 function speak(text) {
   return new Promise((resolve) => {
     if (!("speechSynthesis" in window)) return resolve();
-    let done = false;
-    let to = null;
+    let done = false, to = null;
     const finish = () => { if (done) return; done = true; clearTimeout(to); resolve(); };
     try {
       speechSynthesis.cancel();
@@ -121,46 +319,98 @@ function speak(text) {
       const hasDevanagari = /[\u0900-\u097F]/.test(text);
       u.lang = hasDevanagari ? "hi-IN" : "en-IN";
       const voices = speechSynthesis.getVoices();
-      const v = voices.find(v => v.lang === u.lang) || voices.find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null;
+      const v = voices.find((v) => v.lang === u.lang) || voices.find((v) => v.lang.startsWith(u.lang.slice(0, 2))) || null;
       if (v) u.voice = v;
       u.rate = 1;
       u.onend = finish;
       u.onerror = finish;
-      // iPhone pe kabhi kabhi onend aata hi nahi, isliye timer se zabardasti aage badho
+      // iPhone pe kabhi kabhi onend aata hi nahi, isliye timer se aage badho
       to = setTimeout(finish, Math.min(25000, 3000 + text.length * 120));
-      setState("speaking", "Bol raha hoon...");
+      setState("speaking");
       speechSynthesis.speak(u);
     } catch { finish(); }
   });
 }
 
 // ---------- Kaam (actions) ----------
-function doAction(a) {
-  if (!a || a.type === "none") return;
-  const enc = encodeURIComponent;
+const enc = encodeURIComponent;
+function actionLink(a) {
+  if (!a || !a.type || a.type === "none") return null;
   switch (a.type) {
-    case "open_url": if (a.url) window.open(a.url, "_blank"); break;
-    case "search": window.open("https://www.google.com/search?q=" + enc(a.query || ""), "_blank"); break;
-    case "youtube": window.open("https://www.youtube.com/results?search_query=" + enc(a.query || ""), "_blank"); break;
-    case "maps": window.open("https://www.google.com/maps/search/" + enc(a.query || ""), "_blank"); break;
-    case "whatsapp": window.open(`https://wa.me/${a.phone}?text=${enc(a.text || "")}`, "_blank"); break;
-    case "call": location.href = "tel:" + a.phone; break;
-    case "timer":
-      setTimeout(async () => {
-        add("j", `⏰ Timer khatam: ${a.label || ""}`);
-        await speak(`Sir, aapka ${a.label || ""} timer khatam ho gaya.`);
-      }, (a.seconds || 60) * 1000);
-      break;
+    case "open_url": {
+      if (!/^https?:\/\//i.test(a.url || "")) return null;
+      let host = "";
+      try { host = new URL(a.url).hostname.replace(/^www\./, ""); } catch {}
+      return { href: a.url, label: host ? "Kholo: " + host : "Link kholo" };
+    }
+    case "search":   return { href: "https://www.google.com/search?q=" + enc(a.query || ""), label: "Google pe dekho" };
+    case "youtube":  return { href: "https://www.youtube.com/results?search_query=" + enc(a.query || ""), label: "YouTube pe dekho" };
+    case "maps":     return { href: "https://www.google.com/maps/search/" + enc(a.query || ""), label: "Maps me kholo" };
+    case "whatsapp": return { href: "https://wa.me/" + String(a.phone || "").replace(/\D/g, "") + "?text=" + enc(a.text || ""), label: "WhatsApp kholo" };
+    case "call":     return { href: "tel:" + String(a.phone || "").replace(/[^\d+]/g, ""), label: "Call karo" };
   }
+  return null;
+}
+
+// Timer: upar chhota countdown dikhta hai
+const timers = [];
+let timerTick = null;
+function fmt(s) { const m = Math.floor(s / 60); return m + ":" + String(s % 60).padStart(2, "0"); }
+function renderTimers() {
+  timersEl.innerHTML = "";
+  const now = Date.now();
+  for (const t of timers) {
+    const el = document.createElement("div");
+    el.className = "timer-chip";
+    el.textContent = (t.label ? t.label + " " : "") + fmt(Math.max(0, Math.ceil((t.end - now) / 1000)));
+    timersEl.appendChild(el);
+  }
+}
+async function tickTimers() {
+  const now = Date.now();
+  for (let i = timers.length - 1; i >= 0; i--) {
+    if (timers[i].end <= now) {
+      const t = timers.splice(i, 1)[0];
+      add("j", `Timer khatam: ${t.label || "aapka timer"}`);
+      if (!busy) speak(`Sir, ${t.label || "aapka"} timer khatam ho gaya.`).then(() => { if (!busy) idle(); });
+    }
+  }
+  renderTimers();
+  if (!timers.length) { clearInterval(timerTick); timerTick = null; }
+}
+function addTimer(a) {
+  const secs = Math.max(1, Math.min(86400, Number(a.seconds) || 60));
+  timers.push({ label: a.label || "", end: Date.now() + secs * 1000 });
+  renderTimers();
+  if (!timerTick) timerTick = setInterval(tickTimers, 1000);
+}
+
+function doAction(a, bubble) {
+  if (!a || a.type === "none") return;
+  if (a.type === "timer") { addTimer(a); return; }
+  const link = actionLink(a);
+  if (!link) return;
+  const el = document.createElement("a");
+  el.className = "open";
+  el.href = link.href;
+  el.textContent = link.label;
+  if (a.type !== "call") { el.target = "_blank"; el.rel = "noopener"; }
+  bubble.appendChild(document.createElement("br"));
+  bubble.appendChild(el);
+  scrollDown();
+  // Browser aksar apne aap kholne nahi deta, tab upar wala button tap karna hai
+  if (a.type !== "call") { try { window.open(link.href, "_blank", "noopener"); } catch {} }
 }
 
 // ---------- Dimaag ----------
 async function ask(text) {
-  if (busy || !text.trim()) return;
+  text = (text || "").trim();
+  if (busy || !text) return;
   busy = true;
   add("u", text);
   history.push({ role: "user", content: text });
-  setState("thinking", "Soch raha hoon...");
+  setState("thinking");
+  const pending = addPending();
   try {
     const res = await fetch("/.netlify/functions/chat", {
       method: "POST",
@@ -170,17 +420,19 @@ async function ask(text) {
     const raw = await res.text();
     let data;
     try { data = JSON.parse(raw); }
-    catch { throw new Error("Server ne khaali/galat jawab bheja (" + res.status + "). Dobara bolo."); }
+    catch { throw new Error("Server ne khaali jawab bheja (" + res.status + "). Dobara bolo."); }
     if (data.error) throw new Error(typeof data.error === "string" ? data.error : JSON.stringify(data.error));
     const { reply, action } = parseModel(data);
     history.push({ role: "assistant", content: reply });
-    add("j", reply);
-    doAction(action);
+    pending.textContent = reply;
+    doAction(action, pending);
+    scrollDown();
     await speak(reply);
-    await sleep(300);
+    await sleep(250);
   } catch (e) {
     history.pop();
-    add("j", "Error: " + e.message);
+    pending.className = "msg j err";
+    pending.textContent = e.message;
   } finally {
     busy = false;
     idle();
@@ -193,49 +445,42 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function micError(code) {
   let msg;
   if (code === "not-allowed" || code === "service-not-allowed") {
-    msg = "Mic allow nahi hai. iPhone: Settings > General > Keyboard > Enable Dictation ON karo, aur Safari me is site ko Microphone allow karo (aA > Website Settings > Microphone).";
+    msg = "Mic allow nahi hai. iPhone: Settings > General > Keyboard > Enable Dictation ON karo, phir Safari me aA > Website Settings > Microphone > Allow karo.";
   } else if (code === "language-not-supported") {
-    lang = "en-IN";
-    langBtn.textContent = "🇬🇧 English (badalne ke liye tap)";
+    lang = "en-IN"; langBtn.textContent = "English";
     msg = "Hindi mic is phone pe nahi chala, English pe badal diya. Dobara mic dabao.";
   } else if (code === "no-speech") {
-    msg = "Kuch sunai nahi diya, dobara mic dabao.";
+    msg = "Kuch sunai nahi diya. Mic dabake dobara bolo.";
   } else if (code === "network") {
     msg = "Internet check karo, mic ko net chahiye.";
   } else if (code === "aborted") {
-    return;
+    idle(); return;
   } else {
     msg = "Mic error: " + code;
   }
-  add("j", msg);
+  add("j err", msg);
   idle();
 }
 
-let rec = null;
-let sessionId = 0;
-let submitNow = null;
+let rec = null, sessionId = 0, submitNow = null;
 
 function resetMic() {
-  listening = false;
-  submitNow = null;
+  listening = false; submitNow = null;
   try { rec && rec.abort(); } catch {}
 }
 
 function startListening() {
+  // Bol raha hai to tap karke chup karao
+  if (state === "speaking") { try { speechSynthesis.cancel(); } catch {} return; }
   if (!SR) {
-    add("j", "Is browser me mic support nahi hai. Safari me kholo, ya neeche type karo (keyboard ke mic 🎤 se bhi bol sakte ho).");
+    add("j err", "Is browser me mic nahi chalta. Safari/Chrome me kholo, ya neeche type karo (keyboard ke mic se bhi bol sakte ho).");
     return;
   }
   if (busy) return;
-
-  // Mic pehle se chal raha hai: dobara dabane par jo bola wo bhej do
   if (listening) {
     if (submitNow && submitNow()) return;
-    resetMic();
-    idle();
-    return;
+    resetMic(); idle(); return;
   }
-
   try { speechSynthesis.cancel(); } catch {}
 
   const sid = ++sessionId;
@@ -245,22 +490,15 @@ function startListening() {
   rec.continuous = false;
   rec.maxAlternatives = 1;
 
-  let finalText = "";
-  let lastText = "";
-  let submitted = false;
-  let errCode = "";
-  let silenceTimer = null;
-  let maxTimer = null;
-
+  let finalText = "", lastText = "", submitted = false, errCode = "";
+  let silenceTimer = null, maxTimer = null;
   const clearTimers = () => { clearTimeout(silenceTimer); clearTimeout(maxTimer); };
 
   const submit = () => {
     if (submitted) return true;
     const t = (finalText || lastText).trim();
     if (!t) return false;
-    submitted = true;
-    listening = false;
-    submitNow = null;
+    submitted = true; listening = false; submitNow = null;
     clearTimers();
     try { rec.stop(); } catch {}
     ask(t);
@@ -271,10 +509,10 @@ function startListening() {
   rec.onstart = () => {
     if (sid !== sessionId) return;
     listening = true;
-    setState("listening", "Sun raha hoon... bolo");
+    setState("listening");
     maxTimer = setTimeout(() => {
       if (sid !== sessionId) return;
-      if (!submit()) { resetMic(); add("j", "Kuch sunai nahi diya, dobara mic dabao."); idle(); }
+      if (!submit()) { resetMic(); add("j err", "Kuch sunai nahi diya. Mic dabake dobara bolo."); idle(); }
     }, 12000);
   };
   rec.onresult = (e) => {
@@ -286,7 +524,7 @@ function startListening() {
     }
     finalText = fin;
     lastText = fin + interim;
-    statusEl.textContent = "🎙️ " + lastText;
+    liveEl.textContent = lastText;
     clearTimeout(silenceTimer);
     if (fin) submit(); else silenceTimer = setTimeout(submit, 2000);
   };
@@ -295,11 +533,10 @@ function startListening() {
     if (sid !== sessionId) return;
     clearTimers();
     if (submitted) return;
-    listening = false;
-    submitNow = null;
+    listening = false; submitNow = null;
     if (submit()) return;
     if (errCode) micError(errCode);
-    else { add("j", "Kuch sunai nahi diya, dobara mic dabao."); idle(); }
+    else { add("j err", "Kuch sunai nahi diya. Mic dabake dobara bolo."); idle(); }
   };
 
   try { rec.start(); }
@@ -309,13 +546,8 @@ function startListening() {
 orb.addEventListener("click", startListening);
 
 langBtn.addEventListener("click", () => {
-  if (lang === "hi-IN") {
-    lang = "en-IN";
-    langBtn.textContent = "🇬🇧 English (badalne ke liye tap)";
-  } else {
-    lang = "hi-IN";
-    langBtn.textContent = "🇮🇳 Hindi (badalne ke liye tap)";
-  }
+  if (lang === "hi-IN") { lang = "en-IN"; langBtn.textContent = "English"; }
+  else { lang = "hi-IN"; langBtn.textContent = "हिंदी"; }
 });
 
 form.addEventListener("submit", (e) => {
@@ -324,6 +556,8 @@ form.addEventListener("submit", (e) => {
   txt.value = "";
   ask(t);
 });
+
+document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => ask(c.textContent)));
 
 try { speechSynthesis.onvoiceschanged = () => {}; } catch {}
 </script>
