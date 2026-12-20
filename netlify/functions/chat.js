@@ -29,24 +29,24 @@ function extractJson(text) {
 
 exports.handler = async (event) => {
   const headers = { "Content-Type": "application/json" };
-  const reply = (statusCode, obj) => ({ statusCode, headers, body: JSON.stringify(obj) });
+  const out = (statusCode, obj) => ({ statusCode, headers, body: JSON.stringify(obj) });
 
   if (event.httpMethod !== "POST") {
-    return reply(405, { error: "POST only" });
+    return out(405, { error: "POST only" });
   }
 
-  const apiKey = (process.env.OPENROUTER_API_KEY || process.env.DEEPSEEK_API_KEY || "").trim();
+  const apiKey = (process.env.GROQ_API_KEY || "").trim();
   if (!apiKey) {
-    return reply(500, { error: "API key Netlify me set nahi hai" });
+    return out(500, { error: "GROQ_API_KEY Netlify me set nahi hai" });
   }
 
-  const model = (process.env.MODEL || "openrouter/free").trim();
+  const model = (process.env.MODEL || "openai/gpt-oss-120b").trim();
 
   let body;
   try {
     body = JSON.parse(event.body || "{}");
   } catch {
-    return reply(400, { error: "Galat request" });
+    return out(400, { error: "Galat request" });
   }
   const { messages = [], now = "" } = body;
 
@@ -57,37 +57,37 @@ exports.handler = async (event) => {
       ...messages.slice(-12),
     ],
     temperature: 0.5,
-    max_tokens: 1500,
+    max_completion_tokens: 1500,
   };
+  // gpt-oss models sochne me token kharch karte hain, isliye kam soch = tez jawab
+  if (model.includes("gpt-oss")) payload.reasoning_effort = "low";
 
   const deadline = Date.now() + 22000;
-  let lastError = "Free model abhi busy hai";
+  let lastError = "Groq abhi busy hai";
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     const remaining = deadline - Date.now();
     if (remaining < 3000) break;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Math.min(9000, remaining - 1000));
+    const timer = setTimeout(() => controller.abort(), Math.min(10000, remaining - 1000));
 
     try {
-      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey}`,
-          "X-Title": "Jarvis",
         },
         body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
         const t = await res.text();
-        lastError = `OpenRouter ${res.status}: ${t.slice(0, 300)}`;
-        // 401/402/403 pe dobara try karne ka fayda nahi
-        if (res.status === 401 || res.status === 402 || res.status === 403) {
-          return reply(res.status, { error: lastError });
+        lastError = `Groq ${res.status}: ${t.slice(0, 300)}`;
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          return out(res.status, { error: lastError });
         }
         continue;
       }
@@ -99,7 +99,7 @@ exports.handler = async (event) => {
         continue;
       }
 
-      return reply(200, extractJson(content));
+      return out(200, extractJson(content));
     } catch (e) {
       lastError = e.name === "AbortError" ? "Model ne der kar di" : String(e);
     } finally {
@@ -107,5 +107,5 @@ exports.handler = async (event) => {
     }
   }
 
-  return reply(502, { error: lastError + ". 5 second baad dobara bolo." });
+  return out(502, { error: lastError + ". Thodi der baad dobara bolo." });
 };
